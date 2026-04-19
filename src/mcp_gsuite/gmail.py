@@ -255,7 +255,7 @@ class GmailService():
                 message['cc'] = ','.join(cc)
                 
             # Create the message in MIME format
-            mime_message = MIMEText(body)
+            mime_message = MIMEText(body, _charset='utf-8')
             mime_message['to'] = to
             mime_message['subject'] = subject
             if cc:
@@ -327,24 +327,21 @@ class GmailService():
                 subject = f"Re: {subject}"
 
 
-            original_date = original_message.get('date', '')
-            original_from = original_message.get('from', '')
-            original_body = original_message.get('body', '')
-        
-            full_reply_body = (
-                f"{reply_body}\n\n"
-                f"On {original_date}, {original_from} wrote:\n"
-                f"> {original_body.replace('\n', '\n> ') if original_body else '[No message body]'}"
-            )
-
-            mime_message = MIMEText(full_reply_body)
+            mime_message = MIMEText(reply_body, _charset='utf-8')
             mime_message['to'] = to_address
             mime_message['subject'] = subject
             if cc:
                 mime_message['cc'] = ','.join(cc)
-                
-            mime_message['In-Reply-To'] = original_message.get('id', '')
-            mime_message['References'] = original_message.get('id', '')
+
+            # Use the RFC2822 Message-ID header value (e.g. <abc@mail.gmail.com>),
+            # NOT Gmail's internal message id. Gmail uses these headers for threading.
+            original_message_id = original_message.get('message_id', '')
+            original_references = original_message.get('references', '')
+            if original_message_id:
+                mime_message['In-Reply-To'] = original_message_id
+                # References chain: preserve existing chain and append this message's ID
+                references = f"{original_references} {original_message_id}".strip() if original_references else original_message_id
+                mime_message['References'] = references
             
             raw_message = base64.urlsafe_b64encode(mime_message.as_bytes()).decode('utf-8')
             
